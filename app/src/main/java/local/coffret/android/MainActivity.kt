@@ -3,6 +3,7 @@ package local.coffret.android
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -78,8 +79,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** No screenshots, and nothing in the list of recent apps. The debug build has only made-up vaults to show. */
+/**
+ * Keeps the phone's autofill service from learning the master password, and allows no screenshots, nor a preview
+ * in the list of recent apps. The debug build has only made-up vaults to show.
+ */
 fun ComponentActivity.keepPrivate() {
+    window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
     if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
 }
 

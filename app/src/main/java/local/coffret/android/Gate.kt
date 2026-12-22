@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import local.coffret.core.SecondFactorException
 
@@ -159,7 +160,12 @@ fun UnlockPage(state: State) {
             problem = "The phone's fingerprints changed. Unlock with the password and turn it on again."
         } else Fingerprint.ask(activity, "Unlock Coffret", cipher) { open -> run { Hub.unlock(open) } }
     }
-    LaunchedEffect(Unit) { if (state.fingerprint) finger() }
+    // Every time the page comes to the front: leaving it has closed the question
+    LifecycleResumeEffect(Unit) {
+        // The vault may have been opened elsewhere while this page was away and not yet redrawn
+        if (state.fingerprint && Hub.state.value.phase != Phase.Open) finger()
+        onPauseOrDispose { }
+    }
 
     Page("Locked", state.email) {
         Entry(password, { password = it; problem = null }, "Master password", secret = true, action = ImeAction.Go, enabled = !busy, error = problem, onDone = ::unlock)

@@ -133,7 +133,10 @@ fun ItemRow(item: Item, onClick: () -> Unit, end: @Composable RowScope.() -> Uni
     end()
 }
 
-/** A text field; a [secret] one can be shown and never teaches the keyboard its words. */
+/**
+ * A text field; a [secret] one can be shown and never teaches the keyboard its words. While not [enabled] it
+ * ignores typing but keeps the focus, or the keyboard would close at every wrong password.
+ */
 @Composable
 fun Entry(
     value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, secret: Boolean = false, lines: Int = 1,
@@ -141,7 +144,7 @@ fun Entry(
 ) {
     var shown by remember { mutableStateOf(false) }
     OutlinedTextField(
-        value, onChange, modifier.fillMaxWidth(), enabled = enabled, label = { Text(label) }, isError = error != null, supportingText = error?.let { { Text(it) } },
+        value, { if (enabled) onChange(it) }, modifier.fillMaxWidth(), label = { Text(label) }, isError = error != null, supportingText = error?.let { { Text(it) } },
         singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 12, shape = rounded(12.dp),
         textStyle = if (secret) LocalMono else MaterialTheme.typography.bodyLarge,
         visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
@@ -179,8 +182,8 @@ fun AskPassword(onDismiss: () -> Unit, onRight: () -> Unit) {
         busy = true
         scope.launch {
             if (Hub.check(password)) {
-                onDismiss()
                 onRight()
+                onDismiss()
             } else wrong = true
             busy = false
         }
@@ -198,6 +201,13 @@ fun AskPassword(onDismiss: () -> Unit, onRight: () -> Unit) {
         },
     )
     LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+/** Goes on at once, or after the master password when [item] is guarded and [secret]s are wanted. */
+@Composable
+fun Asked(item: Item, secret: Boolean, onCancel: () -> Unit, onRight: () -> Unit) {
+    var asking by remember { mutableStateOf(secret && item.guarded) }
+    if (asking) AskPassword({ if (asking) onCancel() }) { asking = false } else LaunchedEffect(Unit) { onRight() }
 }
 
 object Fingerprint {

@@ -7,7 +7,6 @@ import android.view.autofill.AutofillManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -51,7 +52,7 @@ class FillActivity : ComponentActivity() {
         Hub.init(this)
         Hub.lockIfIdle()
         val form = intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE, AssistStructure::class.java)?.let(Form::of) ?: return finish()
-        setContent { EscaleTheme { Fill(form, intent.getStringExtra(ITEM), ::fill) } }
+        setContent { EscaleTheme { Fill(form, intent.getStringExtra(ITEM), ::finish, ::fill) } }
     }
 
     private fun fill(form: Form, item: Item) {
@@ -80,29 +81,20 @@ class FillActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Fill(form: Form, id: String?, onFill: (Form, Item) -> Unit) {
+private fun Fill(form: Form, id: String?, onCancel: () -> Unit, onFill: (Form, Item) -> Unit) {
     val state by Hub.state.collectAsStateWithLifecycle()
     val vault = state.vault
+    val unlocking = remember { vault == null }
     val item = id?.let { vault?.get(it) }
     when {
         vault == null -> Surface(Modifier.fillMaxSize()) { UnlockPage(state) }
-        item != null -> Chosen(item, form, onFill)
+        item != null -> Asked(item, true, onCancel) { onFill(form, item) }
         else -> {
-            // Opened to unlock: with a single login for this place there is nothing left to choose
             val matches = remember { FillService.loginsFor(vault.items, form) }
-            Pick(vault, form, matches, onFill)
+            // Opened to unlock: with a single login for this place there is nothing left to choose
+            if (unlocking && matches.size == 1) Asked(matches.single(), true, onCancel) { onFill(form, matches.single()) } else Pick(vault, form, matches, onFill)
         }
     }
-}
-
-@Composable
-private fun Chosen(item: Item, form: Form, onFill: (Form, Item) -> Unit) {
-    var asking by remember { mutableStateOf(item.guarded) }
-    if (asking) {
-        val activity = androidx.activity.compose.LocalActivity.current
-        AskPassword({ if (asking) activity?.finish() }) { asking = false }
-        Box(Modifier.fillMaxSize())
-    } else LaunchedEffect(Unit) { onFill(form, item) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -123,9 +115,11 @@ private fun Pick(vault: Vault, form: Form, matches: List<Item>, onFill: (Form, I
         vault.items.filter { it.kind == Kind.Login && it.name != null && !it.deleted && !it.archived && it.seesSecrets && it.has(words) }
     }
     val activity = androidx.activity.compose.LocalActivity.current
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     Scaffold(topBar = { TopAppBar({ Text("Fill in $place", maxLines = 1) }, navigationIcon = { SymButton(R.drawable.sym_close, "Close") { activity?.finish() } }) }) { padding ->
         Column(Modifier.padding(padding)) {
-            Entry(query, { query = it }, "Search", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            Entry(query, { query = it }, "Search", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus))
             if (shown.isEmpty()) Text(if (query.isBlank()) "No login is saved for this place. Search for one, and check that you trust the place before you fill it." else "Nothing found", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.fillMaxWidth()) { items(shown, { it.id }) { item -> ItemRow(item, { if (item in matches) fill(item) else other = item }) } }
         }

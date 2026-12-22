@@ -19,7 +19,9 @@ apps. *Coffret* is French for a small chest for valuables, which is what the ico
 - **Generator** for passwords and passphrases, and new Ed25519 SSH keys.
 - **Locks** after 10 minutes without use (you choose), and opens with the master password or a fingerprint.
 - **Colours and corners** from [Escale](https://git.disroot.org/souzaricardo/escale) when it is the launcher,
-  else from the phone. Escale can also find items by name.
+  else from the phone.
+- **In Escale's search**: a tap on an item copies its password, and a button its user name or one-time code.
+  Coffret does the copying, so the launcher never sees a secret.
 
 Left out: passkeys (kept as they are, but only Bitwarden's app can use them), opening attachments, sending,
 organizations' own management, filling cards and identities, and second steps other than an authenticator app,

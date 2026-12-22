@@ -80,7 +80,7 @@ class ShareWithEscale : EscaleProvider() {
         const val USER = 2
         const val CODE = 4
 
-        private fun offers(vault: Vault, item: Item) = when {
+        fun offers(vault: Vault, item: Item) = when {
             item.kind != Kind.Login -> 0
             else -> (if (item.seesSecrets) PASSWORD else 0) or (if (item.user.isNullOrEmpty()) 0 else USER) or (if (item.seesSecrets && vault.otp(item) != null) CODE else 0)
         }

@@ -8,6 +8,8 @@
     <queries>
         <package android:name="local.escale.android" />
         <package android:name="local.escale.android.debug" />
+        <package android:name="local.keyboard.android" />
+        <package android:name="local.keyboard.android.debug" />
         <!-- The names of the apps that logins are saved for. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -55,6 +57,16 @@
             android:theme="@style/Theme.Fill"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Searches and copies for Keyboard's Coffret key, which alone is handed a way to open it. -->
+        <activity
+            android:name=".PickActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection|colorMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Fill"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".FillService"
             android:exported="true"
@@ -78,6 +90,12 @@
         <provider
             android:name=".ShareWithEscale"
             android:authorities="${applicationId}.escale"
+            android:exported="true" />
+
+        <!-- A way to open the search above, for Keyboard, which it checks is really asking. -->
+        <provider
+            android:name=".ForKeyboard"
+            android:authorities="${applicationId}.keyboard"
             android:exported="true" />
     </application>
 </manifest>

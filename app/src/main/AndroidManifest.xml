@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- Escale, the launcher whose palette and corners the app follows. -->
+    <queries>
+        <package android:name="local.escale.android" />
+        <package android:name="local.escale.android.debug" />
+        <!-- The names of the apps that logins are saved for. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <!-- It handles every change of the configuration itself, so nothing decrypted is ever saved with its state. -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection|colorMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Unlocks, asks and searches over the app whose form is being filled. -->
+        <activity
+            android:name=".FillActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection|colorMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Fill"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".FillService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data android:name="android.autofill" android:resource="@xml/autofill" />
+        </service>
+
+        <service android:name=".Clip$Clear" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver android:name="local.escale.theme.EscaleThemeReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="local.escale.THEME_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Item names for Escale's search, which it checks is really asking. -->
+        <provider
+            android:name=".ShareWithEscale"
+            android:authorities="${applicationId}.escale"
+            android:exported="true" />
+    </application>
+</manifest>

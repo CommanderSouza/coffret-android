@@ -5,12 +5,14 @@ manager for a [Vaultwarden](https://github.com/dani-garcia/vaultwarden) or self-
 speaks to the server itself, works on a kept copy when there is no connection, and fills logins in other
 apps. *Coffret* is French for a small chest for valuables, which is what the icon shows.
 
-<img src="docs/screenshot.png" alt="Coffret for Android, the list of items" width="300">
+<img src="docs/screenshot.png" alt="Coffret for Android: the list, an item and the settings" width="720">
 
 ## Features
 
 - **Every kind of item**: logins, cards, identities, secure notes and SSH keys, with folders, favorites,
-  custom fields, earlier passwords, the archive and the trash. Search by name, user name or address.
+  custom fields, earlier passwords, the archive and the trash. Search by name, user name or address; the
+  chip in the search field picks what the list shows (a kind, a folder, the trash), and its ⋮ menu holds the
+  generator, folders and settings.
 - **Autofill**: logins for the app or website in front, in the keyboard's row or under the field. A login
   typed by hand can be saved. An item that asks for the master password asks here too, and filling one in a
   place it was not saved for takes a second yes.
@@ -22,7 +24,7 @@ apps. *Coffret* is French for a small chest for valuables, which is what the ico
   on the clipboard.
 - **Generator** for passwords and passphrases, and new Ed25519 SSH keys.
 - **Locks** after 10 minutes without use (you choose), and opens with the master password or a fingerprint.
-- **Colours and corners** from [Escale](https://github.com/CommanderSouza/escale) when it is the launcher,
+- **Colours, corners and look** from [Escale](https://github.com/CommanderSouza/escale) when it is the launcher,
   else from the phone.
 - **In Escale's search**: a tap on an item copies its password, and a button its user name or one-time code.
   Coffret does the copying, so the launcher never sees a secret.

@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("io.github.takahirom.roborazzi")
 }
 
 // The release key lives outside the repo and the cloud: ~/.secrets/coffret-android.jks, its
@@ -16,8 +17,8 @@ android {
         applicationId = "local.coffret.android"
         minSdk = 34
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.1"
+        versionCode = 5
+        versionName = "0.3.0"
     }
     signingConfigs {
         if (releaseKey.exists() && releasePassword.exists()) {
@@ -47,6 +48,16 @@ android {
         compose = true
         resValues = true
     }
+    testOptions {
+        unitTests {
+            // Robolectric draws the screenshot tests with the app's own resources.
+            isIncludeAndroidResources = true
+            all {
+                it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
+                it.maxHeapSize = "2g"
+            }
+        }
+    }
 }
 
 dependencies {
@@ -59,5 +70,11 @@ dependencies {
     implementation("androidx.credentials:credentials:1.6.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation(kotlin("test-junit"))
+    // Screenshot tests of the main screens (src/test/screenshots), drawn on the JVM.
+    testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.83.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.83.0")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("com.google.android.material:material:1.14.0")
     testImplementation("org.json:json:20261213")
 }

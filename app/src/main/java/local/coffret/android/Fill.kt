@@ -35,29 +35,46 @@ import local.coffret.core.Kind
 import local.coffret.core.Role
 import local.coffret.core.Sites
 
-/** A login form in another app, and the address its logins are saved under. */
-class Form(val target: String, val fields: List<Pair<AutofillId, Role>>, private val texts: Map<AutofillId, String>) {
-    fun typed(vararg roles: Role) = fields.firstNotNullOfOrNull { (id, role) -> texts[id]?.takeIf { role in roles && it.isNotEmpty() } }
+/** One field of a [Form]. [options] are what a list to choose from holds; a text field has none. */
+class FormField(val id: AutofillId, val role: Role, val info: FieldInfo, val options: List<String>?, val text: String)
+
+/** A login or payment form in another app, and the address its logins are saved under. */
+class Form(val target: String, val fields: List<FormField>) {
+    val pays = fields.any { it.role.ofCard }
+
+    fun typed(vararg roles: Role) = fields.firstOrNull { it.role in roles && it.text.isNotEmpty() }?.text
 
     companion object {
         fun of(structure: AssistStructure): Form? {
             val app = structure.activityComponent.packageName
             val nodes = ArrayList<ViewNode>()
-            var domain: String? = null
-            fun walk(node: ViewNode) {
+            /** The site each field is on: a page can hold frames of other sites. */
+            val sites = ArrayList<String?>()
+            var first: String? = null
+            fun walk(node: ViewNode, around: String?) {
                 if (node.visibility != View.VISIBLE) return
-                node.webDomain?.takeIf { it.isNotEmpty() && domain == null }?.let { domain = "${node.webScheme ?: "https"}://$it" }
-                if (node.autofillId != null && node.autofillType == View.AUTOFILL_TYPE_TEXT) nodes += node
-                for (i in 0 until node.childCount) walk(node.getChildAt(i))
+                val site = node.webDomain?.takeIf { it.isNotEmpty() }?.let { "${node.webScheme ?: "https"}://$it" } ?: around
+                if (first == null) first = site
+                if (node.autofillId != null && (node.autofillType == View.AUTOFILL_TYPE_TEXT || node.autofillType == View.AUTOFILL_TYPE_LIST)) {
+                    nodes += node
+                    sites += site
+                }
+                for (i in 0 until node.childCount) walk(node.getChildAt(i), site)
             }
-            for (i in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(i).rootViewNode)
-            val roles = Forms.roles(nodes.map(::info))
-            val fields = nodes.zip(roles).mapNotNull { (node, role) -> role?.let { node.autofillId!! to it } }
-            if (fields.isEmpty()) return null
+            for (i in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(i).rootViewNode, null)
+            val infos = nodes.map(::info)
+            val roles = Forms.roles(infos)
+            val all = nodes.indices.filter { i -> roles[i] != null && (nodes[i].autofillType == View.AUTOFILL_TYPE_TEXT || roles[i]!!.ofCard) }
+            // What is filled goes to one site only: that of the field being typed in, else of the first
+            val at = all.find { nodes[it].isFocused } ?: all.firstOrNull() ?: return null
             return Form(
-                target = domain?.takeIf { app in Forms.browsers } ?: "androidapp://$app",
-                fields = fields,
-                texts = nodes.associate { it.autofillId!! to it.autofillValue?.takeIf { v -> v.isText }?.textValue?.toString().orEmpty() },
+                target = (sites[at] ?: first)?.takeIf { app in Forms.browsers } ?: "androidapp://$app",
+                fields = all.filter { sites[it] == sites[at] }.map { i ->
+                    FormField(
+                        nodes[i].autofillId!!, roles[i]!!, infos[i], if (nodes[i].autofillType == View.AUTOFILL_TYPE_LIST) nodes[i].autofillOptions?.map { "$it" }.orEmpty() else null,
+                        nodes[i].autofillValue?.takeIf { it.isText }?.textValue?.toString().orEmpty(),
+                    )
+                },
             )
         }
 
@@ -66,7 +83,7 @@ class Form(val target: String, val fields: List<Pair<AutofillId, Role>>, private
             val text = InputType.TYPE_CLASS_TEXT
             return FieldInfo(
                 hints = node.autofillHints?.toList().orEmpty(),
-                html = node.htmlInfo?.takeIf { it.tag.equals("input", true) }?.attributes.orEmpty().associate { it.first.lowercase() to it.second.orEmpty() },
+                html = node.htmlInfo?.takeIf { it.tag.equals("input", true) || it.tag.equals("select", true) }?.attributes.orEmpty().associate { it.first.lowercase() to it.second.orEmpty() },
                 idName = node.idEntry.orEmpty(),
                 label = node.hint.orEmpty(),
                 passwordInput = variation in listOf(text or InputType.TYPE_TEXT_VARIATION_PASSWORD, text or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD),
@@ -77,7 +94,7 @@ class Form(val target: String, val fields: List<Pair<AutofillId, Role>>, private
 }
 
 /**
- * Offers logins in other apps. Every suggestion opens [FillActivity] first, so Android gets a user name and
+ * Offers logins and cards in other apps. Every suggestion opens [FillActivity] first, so Android gets a user name and
  * password only once one is chosen, and an item that asks for the master password still asks.
  */
 class FillService : AutofillService() {
@@ -92,7 +109,7 @@ class FillService : AutofillService() {
         val offers = Offers(this, form, request.inlineSuggestionsRequest)
         val response = FillResponse.Builder()
         val vault = state.vault
-        if (vault != null) for (item in loginsFor(vault.items, form).take(MOST)) offers.add(response, item.name!!, item.user, item.id)
+        if (vault != null) for (item in itemsFor(vault.items, form).take(MOST)) offers.add(response, item.name!!, item.user, item.id)
         offers.add(response, if (vault == null) "Unlock Coffret" else "Search Coffret", form.target.substringAfter("://"), null)
         saveInfo(form)?.let(response::setSaveInfo)
         callback.onSuccess(response.build())
@@ -100,9 +117,9 @@ class FillService : AutofillService() {
 
     /** Lets Android offer to save what is typed by hand. */
     private fun saveInfo(form: Form): SaveInfo? {
-        val passwords = form.fields.filter { it.second == Role.Password || it.second == Role.NewPassword }.map { it.first }
+        val passwords = form.fields.filter { it.role == Role.Password || it.role == Role.NewPassword }.map { it.id }
         if (passwords.isEmpty()) return null
-        val users = form.fields.filter { it.second == Role.User }.map { it.first }
+        val users = form.fields.filter { it.role == Role.User }.map { it.id }
         return SaveInfo.Builder(SaveInfo.SAVE_DATA_TYPE_USERNAME or SaveInfo.SAVE_DATA_TYPE_PASSWORD, arrayOf(passwords.first())).run {
             if (users.isNotEmpty()) setOptionalIds(users.toTypedArray())
             // Web pages do not close a screen when the form is sent
@@ -129,7 +146,12 @@ class FillService : AutofillService() {
         /** A login typed elsewhere, on its way to the edit screen. Kept here because an intent is no place for a password. */
         var pendingSave: Draft? = null
 
-        fun loginsFor(items: List<Item>, form: Form) = items.filter { i -> i.kind == Kind.Login && i.name != null && !i.deleted && !i.archived && i.seesSecrets && i.addresses.any { Hub.sites.matches(it.uri, it.match, form.target) } }
+        /** The logins saved for the place, or all cards: those belong to no place. */
+        fun itemsFor(items: List<Item>, form: Form) = if (form.pays) items.filter { usable(it, Kind.Card) } else loginsFor(items, form)
+
+        fun usable(item: Item, kind: Kind) = item.kind == kind && item.name != null && !item.deleted && !item.archived && item.seesSecrets
+
+        private fun loginsFor(items: List<Item>, form: Form) = items.filter { i -> usable(i, Kind.Login) && i.addresses.any { Hub.sites.matches(it.uri, it.match, form.target) } }
             .sortedByDescending { i -> i.addresses.any { Sites.hostOf(it.uri) != null && Sites.hostOf(it.uri) == Sites.hostOf(form.target) } }
 
         /** The values of the form's fields, or null when [item] has none for them. */
@@ -137,18 +159,39 @@ class FillService : AutofillService() {
             val vault = Hub.state.value.vault ?: return null
             var any = false
             val out = Dataset.Builder()
-            for ((id, role) in form.fields) {
-                val value = when (role) {
-                    Role.User -> item.user
-                    Role.Password -> vault.password(item)
-                    Role.Code -> vault.otp(item)?.code(System.currentTimeMillis() / 1000)
-                    Role.NewPassword -> null
-                }
-                if (value.isNullOrEmpty()) continue
-                out.setField(id, Field.Builder().setValue(AutofillValue.forText(value)).build())
+            val card = if (item.kind == Kind.Card) Card(vault.open(item).values) else null
+            for (f in form.fields) {
+                val value = (if (card != null) card.value(f) else when (f.role) {
+                    Role.User -> text(item.user)
+                    Role.Password -> text(vault.password(item))
+                    Role.Code -> text(vault.otp(item)?.code(System.currentTimeMillis() / 1000))
+                    else -> null
+                }) ?: continue
+                out.setField(f.id, Field.Builder().setValue(value).build())
                 any = true
             }
             return if (any) out.build() else null
+        }
+
+        private fun text(value: String?) = if (value.isNullOrEmpty()) null else AutofillValue.forText(value)
+
+        /** A card's values, in the shape that each field takes. */
+        private class Card(private val values: Map<String, String>) {
+            private val month = values["expMonth"]?.trim()?.toIntOrNull()?.takeIf { it in 1..12 }
+            private val year = values["expYear"]?.trim()?.toIntOrNull()?.let { if (it < 100) it + 2000 else it }
+
+            fun value(f: FormField): AutofillValue? {
+                f.options?.let { return Forms.option(f.role, it, month, year)?.let(AutofillValue::forList) }
+                return text(when (f.role) {
+                    Role.CardNumber -> values["number"]?.filterNot { it == ' ' || it == '-' }
+                    Role.CardName -> values["cardholderName"]
+                    Role.CardCode -> values["code"]
+                    Role.CardMonth -> month?.let { "%02d".format(it) }
+                    Role.CardYear -> year?.let { if (f.info.html["maxlength"] == "2") "%02d".format(it % 100) else "$it" }
+                    Role.CardDate -> if (month != null && year != null) Forms.date(f.info, month, year) else null
+                    else -> null
+                })
+            }
         }
     }
 }
@@ -165,7 +208,7 @@ private class Offers(private val context: Context, private val form: Form, priva
         val intent = Intent(context, FillActivity::class.java).putExtra(FillActivity.ITEM, item)
         val open = PendingIntent.getActivity(context, index, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_CANCEL_CURRENT)
         val offer = Dataset.Builder(look.build()).setAuthentication(open.intentSender)
-        for ((id, role) in form.fields) if (role != Role.NewPassword || item == null) offer.setField(id, null)
+        for (f in form.fields) if (f.role != Role.NewPassword || item == null) offer.setField(f.id, null)
         runCatching { offer.build() }.onSuccess(response::addDataset)
     }
 

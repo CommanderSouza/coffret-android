@@ -1,7 +1,7 @@
 # How Coffret keeps the vault
 
 What it protects, how, and what it cannot. The code is small enough to check: `core/Crypto.kt`,
-`android/Store.kt`, `android/Hub.kt` and `android/Fill.kt`.
+`core/Passkeys.kt`, `android/Store.kt`, `android/Hub.kt`, `android/Fill.kt` and `android/PasskeyActivity.kt`.
 
 ## Keys
 
@@ -31,6 +31,15 @@ What it protects, how, and what it cannot. The code is small enough to check: `c
   tell an app what is on the clipboard, so something copied since may be cleared too.
 - **Autofill:** a suggestion holds a name and a user name. The password goes to Android only once it is chosen.
   A website's name is believed only when a known browser tells it; any other app is matched by its package.
+  In a page with frames of other sites, only the fields of one site are filled.
+- **Cards** belong to no site, so they are offered wherever a form asks for a card, and go nowhere until one is chosen.
+- **Passkeys:** a browser is believed about its website only when it is on the list in `res/raw/browsers.json`
+  with its signing certificate. Any other app gets a site's passkeys only if that site's own `assetlinks.json`
+  names it. The phone's fingerprint or PIN is asked for unless the vault was unlocked for it or the site does
+  not want it. The answers say honestly whether it was. The private key is decrypted only to sign.
+- **Attachments** come down encrypted and are checked whole before a byte is decrypted. An opened one is
+  decrypted into Coffret's own cache, lent read-only to the app that shows it, and deleted when the vault
+  locks. One saved to the phone is an ordinary file.
 - **Escale:** only Escale's signing certificate may ask. Its search gets names, hosts and kinds, and user
   names while the vault is open, but never a secret. To copy one it sends the item's id, and Coffret puts
   the value on the clipboard. When the vault has to be opened first, Coffret hands Escale a one-time way to
@@ -42,6 +51,6 @@ What it protects, how, and what it cannot. The code is small enough to check: `c
 
 ## Changing items
 
-What did not change is sent back exactly as it came, so values that Coffret does not know (passkeys, for one)
-survive an edit. The server refuses a change made over an old copy, so another device's change is not lost.
+What did not change is sent back exactly as it came, so values that Coffret does not know survive an
+edit. The server refuses a change made over an old copy, so another device's change is not lost.
 An item that cannot be decrypted is shown as such and cannot be edited.

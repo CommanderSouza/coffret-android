@@ -51,6 +51,7 @@ fun ItemScreen(vault: Vault, id: String) {
         return
     }
     val contents = remember(item) { runCatching { vault.open(item) }.getOrNull() }
+    val passkeys = remember(item) { vault.passkeys(item) }
     var allowed by remember(id) { mutableStateOf(!item.guarded) }
     var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
     var deleting by remember { mutableStateOf(false) }
@@ -90,7 +91,8 @@ fun ItemScreen(vault: Vault, id: String) {
                     val value = contents.values.getValue(s.key)
                     if (s.key == "totp") Code(item, value, ::guarded) else Value(s.label, value, s.secret, item.seesSecrets, ::guarded)
                 }
-                if (item.passkeys > 0) Line("Passkey", "Kept, but only Bitwarden's own app can use it", R.drawable.sym_password)
+                for (p in passkeys) Line("Passkey", listOf(p.userName, p.rpId).filter { it.isNotEmpty() }.joinToString(" · "), R.drawable.sym_passkey)
+                if (passkeys.size < item.passkeys) Line("Passkey", "Kept, but of a kind that Coffret cannot use", R.drawable.sym_passkey)
             }
             if (item.addresses.isNotEmpty()) Section(if (item.addresses.size == 1) "Website" else "Websites") { for (a in item.addresses) WebAddress(a.uri) }
             if (contents.fields.isNotEmpty()) Section("Fields") {
@@ -101,9 +103,7 @@ fun ItemScreen(vault: Vault, id: String) {
                 }
             }
             if (contents.notes.isNotEmpty()) Section("Notes") { Value(null, contents.notes, item.guarded, true, ::guarded) }
-            if (contents.attachments.isNotEmpty()) Section("Attachments") {
-                for ((name, size) in contents.attachments) Line(name, "$size · open it in the web vault", R.drawable.sym_attach_file)
-            }
+            Attachments(item, contents.attachments, ::guarded)
             if (contents.history.isNotEmpty()) Section("Earlier passwords") { for ((password, day) in contents.history) Value("Until $day", password, true, item.seesSecrets, ::guarded) }
             val about = listOfNotNull(
                 vault.folders.find { it.id == item.folderId }?.let { "In ${it.name}" }, "Shared by an organization".takeIf { item.shared }, "Archived".takeIf { item.archived },

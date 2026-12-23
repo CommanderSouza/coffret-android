@@ -6,6 +6,10 @@ import org.bouncycastle.crypto.generators.PKCS5S2ParametersGenerator
 import org.bouncycastle.crypto.params.Argon2Parameters
 import org.bouncycastle.crypto.params.KeyParameter
 import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.security.GeneralSecurityException
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -139,6 +143,52 @@ object Crypto {
         } catch (e: GeneralSecurityException) {
             throw CryptoException("A damaged value", e)
         }
+    }
+
+    /** The size of a file of [plain] bytes once [encryptFile] is done with it. */
+    fun sealedSize(plain: Long) = 1 + 16 + 32 + (plain / 16 + 1) * 16
+
+    /** Encrypts a file as Bitwarden does: a byte for the type, then IV, MAC and data. */
+    fun encryptFile(from: InputStream, to: File, key: SymKey) {
+        val iv = ByteArray(16).also(SecureRandom()::nextBytes)
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec(key.enc, "AES"), IvParameterSpec(iv)) }
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key.mac, "HmacSHA256")); update(iv) }
+        RandomAccessFile(to, "rw").use { out ->
+            out.setLength(0)
+            out.write(byteArrayOf(2) + iv + ByteArray(32))
+            fun add(data: ByteArray?) = data?.let { mac.update(it); out.write(it) }
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = from.read(buffer)
+                if (n < 0) break
+                add(cipher.update(buffer, 0, n))
+            }
+            add(cipher.doFinal())
+            out.seek(17)
+            out.write(mac.doFinal())
+        }
+    }
+
+    /** Checks the whole file before a byte of it is written to [to]. */
+    fun decryptFile(from: File, to: OutputStream, key: SymKey) {
+        val head = ByteArray(49)
+        fun open() = from.inputStream().buffered().also { if (it.readNBytes(head, 0, 49) != 49 || head[0] != 2.toByte()) throw CryptoException("A damaged file, or encrypted in a way that Coffret does not know") }
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key.mac, "HmacSHA256")) }
+        val buffer = ByteArray(1 shl 16)
+        fun each(use: (Int) -> Unit) = open().use { s ->
+            while (true) {
+                val n = s.read(buffer)
+                if (n < 0) break
+                use(n)
+            }
+        }
+        open().close()
+        mac.update(head, 1, 16)
+        each { mac.update(buffer, 0, it) }
+        if (!MessageDigest.isEqual(mac.doFinal(), head.copyOfRange(17, 49))) throw CryptoException("The file was changed, or its key does not fit")
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding").apply { init(Cipher.DECRYPT_MODE, SecretKeySpec(key.enc, "AES"), IvParameterSpec(head, 1, 16)) }
+        each { n -> cipher.update(buffer, 0, n)?.let(to::write) }
+        to.write(cipher.doFinal())
     }
 
     fun decryptText(value: String, key: SymKey) = decrypt(value, key).decodeToString()

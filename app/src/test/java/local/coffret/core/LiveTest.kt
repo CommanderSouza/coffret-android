@@ -2,12 +2,15 @@ package local.coffret.core
 
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.KeyPairGenerator
 import java.util.Base64
 import java.util.UUID
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -84,6 +87,27 @@ class LiveTest {
             Thread.sleep(2100) // Vaultwarden overlooks a difference of a second
             server.change(id, vault.encode(changed.copy(name = "Newer"), vault[id]))
             assertFailsWith<ServerException>("an old copy must not win") { server.change(id, vault.encode(changed, stale)) }
+
+            // A passkey, and a file to there and back
+            val passkey = Passkey.generate("example.com", "Example", byteArrayOf(1), "me", "Me")
+            vault().run { server.change(id, encode(draft(this[id]!!), this[id], passkey)) }
+            vault().run { assertEquals("me", passkeys(this[id]!!).single().userName) }
+            val file = File.createTempFile("coffret", null)
+            val bytes = ByteArray(100_000) { it.toByte() }
+            vault().run {
+                val new = attach(this[id]!!, "scan ü.pdf", bytes.size.toLong())
+                Crypto.encryptFile(bytes.inputStream(), file, new.key)
+                server.attach(id, new, file)
+            }
+            vault().run {
+                val attachment = open(this[id]!!).attachments.single()
+                assertEquals("scan ü.pdf", attachment.name)
+                server.attachment(id, attachment.id, file)
+                assertContentEquals(bytes, ByteArrayOutputStream().also { Crypto.decryptFile(file, it, attachmentKey(this[id]!!, attachment)) }.toByteArray())
+                server.deleteAttachment(id, attachment.id)
+            }
+            assertTrue(vault().run { open(this[id]!!).attachments.isEmpty() })
+            file.delete()
 
             server.place(id, null, true)
             vault().run { assertNull(this[id]!!.folderId); assertTrue(this[id]!!.favorite) }

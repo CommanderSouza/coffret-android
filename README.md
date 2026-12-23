@@ -14,6 +14,10 @@ apps. *Coffret* is French for a small chest for valuables, which is what the ico
 - **Autofill**: logins for the app or website in front, in the keyboard's row or under the field. A login
   typed by hand can be saved. An item that asks for the master password asks here too, and filling one in a
   place it was not saved for takes a second yes.
+- **Passkeys**: use the ones in the vault and make new ones, in apps and websites. They are kept as Bitwarden keeps
+  them, so its own apps can use them too.
+- **Cards** fill payment forms, lists of months and years as well.
+- **Attachments**: open, save, add and delete the files of an item.
 - **One-time codes** with the time they have left, Steam Guard's too. After a login is filled, its code waits
   on the clipboard.
 - **Generator** for passwords and passphrases, and new Ed25519 SSH keys.
@@ -25,14 +29,13 @@ apps. *Coffret* is French for a small chest for valuables, which is what the ico
 - **On the keyboard**: the Coffret key of [Keyboard](https://github.com/CommanderSouza/keyboard-android) opens the
   logins of the app you type in. The one you tap waits on the clipboard, and the keyboard offers it masked.
 
-Left out: passkeys (kept as they are, but only Bitwarden's app can use them), opening attachments, sending,
-organizations' own management, filling cards and identities, and second steps other than an authenticator app,
-email or a YubiKey's code. Accounts with Bitwarden's newer "V2" encryption cannot be opened yet.
+Left out: sending, organizations' own management, filling identities, attachments on a server that keeps them in
+Azure, and second steps other than an authenticator app, email or a YubiKey's code. Accounts with Bitwarden's newer "V2" encryption cannot be opened yet.
 
 ## Setting it up
 
 Log in with the server's address (always https), the email and the master password. Then, in Settings, turn on
-the fingerprint and **Autofill**. Chromium browsers also need "Autofill using another service" in their own
+the fingerprint, **Autofill** and **Passkeys**. Chromium browsers also need "Autofill using another service" in their own
 settings; Firefox and IronFox do not.
 
 ## How it is kept safe
@@ -61,12 +64,14 @@ Thanks to these open source projects:
 
 - [Bitwarden for Android](https://github.com/bitwarden/android) (GPL-3.0): the ideas for autofill, and which
   apps count as browsers. No code was copied.
+- [Bitwarden's list of browsers](https://github.com/bitwarden/android) (GPL-3.0), most of it
+  [Google's](https://www.gstatic.com/gpm-passkeys-privileged-apps/apps.json): which apps may ask for a website's passkeys.
 - [Vaultwarden](https://github.com/dani-garcia/vaultwarden) (AGPL-3.0): its source showed how the API works, and
   the tests run against it.
 - [Bitwarden CLI](https://github.com/bitwarden/clients) (GPL-3.0): wrote the vault that the tests read.
 - [Bouncy Castle](https://www.bouncycastle.org) (MIT): Argon2, PBKDF2 and Ed25519.
 - [Public Suffix List](https://publicsuffix.org) (MPL-2.0): tells which part of an address someone registered.
 - [EFF's long word list](https://www.eff.org/dice) (CC BY 3.0 US): the words of the passphrases.
-- [Jetpack Compose, Material 3 and Autofill](https://developer.android.com/jetpack/androidx) (Apache-2.0): the interface.
+- [Jetpack Compose, Material 3, Autofill and Credentials](https://developer.android.com/jetpack/androidx) (Apache-2.0): the interface.
 - [Material Symbols](https://github.com/google/material-design-icons) (Apache-2.0): the icons.
 - [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) (Apache-2.0): background work.

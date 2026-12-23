@@ -78,6 +78,37 @@
             <meta-data android:name="android.autofill" android:resource="@xml/autofill" />
         </service>
 
+        <!-- Unlocks, asks and makes sure of who asks, for passkeys. -->
+        <activity
+            android:name=".PasskeyActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection|colorMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Fill"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".PasskeyService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+            <meta-data android:name="android.credentials.provider" android:resource="@xml/credentials" />
+        </service>
+
+        <!-- Lends an opened attachment to the app that shows it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
+        </provider>
+
         <service android:name=".Clip$Clear" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver android:name="local.escale.theme.EscaleThemeReceiver" android:exported="true">

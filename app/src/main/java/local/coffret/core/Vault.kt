@@ -75,9 +75,14 @@ class Contents(
     val fields: List<Custom>,
     /** Earlier passwords with the day they were replaced, newest first. */
     val history: List<Pair<String, String>>,
-    /** Names and sizes. */
-    val attachments: List<Pair<String, String>>,
+    val attachments: List<Attachment>,
 )
+
+/** A file kept with an item. [size] is the server's text for it. */
+class Attachment(val id: String, val name: String, val size: String, internal val key: String?)
+
+/** An attachment ready to go: what to tell the server, and the key to encrypt the file with. */
+class NewAttachment(val request: JSONObject, val fileName: String, val key: SymKey)
 
 /** An item being added or changed. */
 data class Draft(
@@ -146,7 +151,7 @@ class Vault(sync: JSONObject, private val userKey: SymKey) {
             notes = item.raw.plain("notes").orEmpty(),
             fields = item.raw.optJSONArray("fields").objects().map { Custom(it.plain("name").orEmpty(), it.plain("value").orEmpty(), it.optInt("type"), it.number("linkedId")) },
             history = item.raw.optJSONArray("passwordHistory").objects().mapNotNull { h -> h.plain("password")?.let { it to h.text("lastUsedDate").orEmpty().take(10) } },
-            attachments = item.raw.optJSONArray("attachments").objects().map { (quietly { it.plain("fileName") } ?: "?") to it.text("sizeName").orEmpty() },
+            attachments = item.raw.optJSONArray("attachments").objects().map { Attachment(it.getString("id"), quietly { it.plain("fileName") } ?: "?", it.text("sizeName").orEmpty(), it.text("key")) },
         )
     }
 
@@ -158,15 +163,37 @@ class Vault(sync: JSONObject, private val userKey: SymKey) {
     /** Only the password, for filling a form. */
     fun password(item: Item) = secret(item, "password")
 
+    /** Old attachments have no key of their own and are encrypted like the item. */
+    fun attachmentKey(item: Item, attachment: Attachment): SymKey = keyOf(item.raw).let { key -> attachment.key?.let { SymKey.of(Crypto.decrypt(it, key)) } ?: key }
+
+    fun attach(item: Item, name: String, size: Long): NewAttachment {
+        val key = keyOf(item.raw)
+        val own = SymKey.random()
+        val fileName = Crypto.encrypt(name, key)
+        return NewAttachment(
+            JSONObject().put("key", Crypto.encrypt(own.bytes(), key)).put("fileName", fileName).put("fileSize", Crypto.sealedSize(size)).put("adminRequest", false)
+                .put("lastKnownRevisionDate", item.raw.get("revisionDate")),
+            fileName, own,
+        )
+    }
+
+    /** The passkeys in [item] that Coffret can use. */
+    fun passkeys(item: Item): List<Passkey> {
+        if (item.passkeys == 0 || item.name == null || !item.seesSecrets) return emptyList()
+        val key = quietly { keyOf(item.raw) } ?: return emptyList()
+        return item.raw.getJSONObject("login").optJSONArray("fido2Credentials").objects().mapNotNull { p -> quietly { Passkey.of { name -> p.text(name)?.let { Crypto.decryptText(it, key) } } } }
+    }
+
     fun otp(item: Item) = secret(item, "totp")?.let(Otp::of)
 
     private fun secret(item: Item, name: String) = item.raw.optJSONObject("login")?.text(name)?.let { Crypto.decryptText(it, keyOf(item.raw)) }
 
     /**
      * The request that saves [draft], over [item] or as a new item. What did not change is sent back as it was
-     * received, so what Coffret does not show (passkeys, newer kinds of value) survives.
+     * received, so what Coffret does not show (newer kinds of value) survives. [passkey] is added to the login, or
+     * takes the place of the one with its ID.
      */
-    fun encode(draft: Draft, item: Item?, now: Instant = Instant.now()): JSONObject {
+    fun encode(draft: Draft, item: Item?, passkey: Passkey? = null, now: Instant = Instant.now()): JSONObject {
         val key = item?.let { keyOf(it.raw) } ?: userKey
         val old = item?.let(::open)
         fun seal(text: String): Any = if (text.isEmpty()) JSONObject.NULL else Crypto.encrypt(text, key)
@@ -181,6 +208,13 @@ class Vault(sync: JSONObject, private val userKey: SymKey) {
             part.put("uris", JSONArray(draft.addresses.filter { it.uri.isNotBlank() }.map {
                 JSONObject().put("uri", seal(it.uri.trim())).put("uriChecksum", seal(Crypto.uriChecksum(it.uri.trim()))).put("match", it.match ?: JSONObject.NULL)
             }))
+        }
+        if (passkey != null) {
+            val old = part.optJSONArray("fido2Credentials").objects()
+            val at = item?.let(::passkeys).orEmpty().indexOfFirst { it.id.contentEquals(passkey.id) }.takeIf { old.size == item?.let(::passkeys)?.size } ?: -1
+            val new = JSONObject().put("creationDate", old.getOrNull(at)?.text("creationDate") ?: now.toString())
+            for ((name, value) in passkey.values()) new.put(name, if (value.isEmpty() && name !in setOf("userHandle", "counter")) JSONObject.NULL else Crypto.encrypt(value, key))
+            part.put("fido2Credentials", JSONArray(if (at < 0) old + new else old.toMutableList().apply { set(at, new) }))
         }
         val out = JSONObject().put("type", draft.kind.number).put(draft.kind.part, part)
             .put("name", if (item != null && draft.name == item.name) item.raw.get("name") else seal(draft.name))

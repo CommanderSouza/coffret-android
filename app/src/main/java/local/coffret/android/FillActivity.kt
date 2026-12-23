@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import local.coffret.core.Address
 import local.coffret.core.Item
 import local.coffret.core.Kind
+import local.coffret.core.Role
 import local.coffret.core.Vault
 import local.escale.theme.EscaleTheme
 
@@ -57,7 +58,7 @@ class FillActivity : ComponentActivity() {
 
     private fun fill(form: Form, item: Item) {
         val data = FillService.dataset(form, item) ?: return finish()
-        if (Hub.settings.copyCode && form.fields.none { it.second == local.coffret.core.Role.Code }) {
+        if (Hub.settings.copyCode && form.fields.none { it.role == Role.Code }) {
             Hub.state.value.vault?.otp(item)?.let { Clip.copy(this, it.code(System.currentTimeMillis() / 1000)) }
         }
         Hub.touch()
@@ -90,9 +91,9 @@ private fun Fill(form: Form, id: String?, onCancel: () -> Unit, onFill: (Form, I
         vault == null -> Surface(Modifier.fillMaxSize()) { UnlockPage(state) }
         item != null -> Asked(item, true, onCancel) { onFill(form, item) }
         else -> {
-            val matches = remember { FillService.loginsFor(vault.items, form) }
+            val matches = remember { FillService.itemsFor(vault.items, form) }
             // Opened to unlock: with a single login for this place there is nothing left to choose
-            if (unlocking && matches.size == 1) Asked(matches.single(), true, onCancel) { onFill(form, matches.single()) } else Pick(vault, form, matches, onFill)
+            if (unlocking && matches.size == 1 && !form.pays) Asked(matches.single(), true, onCancel) { onFill(form, matches.single()) } else Pick(vault, form, matches, onFill)
         }
     }
 }
@@ -112,7 +113,7 @@ private fun Pick(vault: Vault, form: Form, matches: List<Item>, onFill: (Form, I
     }
 
     val shown = if (query.isBlank()) matches else query.trim().split(Regex("\\s+")).let { words ->
-        vault.items.filter { it.kind == Kind.Login && it.name != null && !it.deleted && !it.archived && it.seesSecrets && it.has(words) }
+        vault.items.filter { FillService.usable(it, if (form.pays) Kind.Card else Kind.Login) && it.has(words) }
     }
     val activity = androidx.activity.compose.LocalActivity.current
     val focus = remember { FocusRequester() }
@@ -120,7 +121,7 @@ private fun Pick(vault: Vault, form: Form, matches: List<Item>, onFill: (Form, I
     Scaffold(topBar = { TopAppBar({ Text("Fill in $place", maxLines = 1) }, navigationIcon = { SymButton(R.drawable.sym_close, "Close") { activity?.finish() } }) }) { padding ->
         Column(Modifier.padding(padding)) {
             Entry(query, { query = it }, "Search", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus))
-            if (shown.isEmpty()) Text(if (query.isBlank()) "No login is saved for this place. Search for one, and check that you trust the place before you fill it." else "Nothing found", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (shown.isEmpty()) Text(if (query.isBlank() && form.pays) "The vault has no cards" else if (query.isBlank()) "No login is saved for this place. Search for one, and check that you trust the place before you fill it." else "Nothing found", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.fillMaxWidth()) { items(shown, { it.id }) { item -> ItemRow(item, { if (item in matches) fill(item) else other = item }) } }
         }
     }

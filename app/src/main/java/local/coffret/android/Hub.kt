@@ -2,6 +2,7 @@ package local.coffret.android
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.util.Base64
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import local.coffret.core.Attachment
 import local.coffret.core.Crypto
 import local.coffret.core.CryptoException
 import local.coffret.core.Draft
@@ -26,6 +28,7 @@ import local.coffret.core.Generator
 import local.coffret.core.Item
 import local.coffret.core.Kdf
 import local.coffret.core.LoggedOutException
+import local.coffret.core.Passkey
 import local.coffret.core.Server
 import local.coffret.core.Sites
 import local.coffret.core.SymKey
@@ -33,7 +36,9 @@ import local.coffret.core.Vault
 import local.escale.integration.EscaleProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.util.UUID
 import javax.crypto.Cipher
 
@@ -78,6 +83,8 @@ object Hub {
         if (::app.isInitialized) return
         app = context.applicationContext
         store = Store(app)
+        // Left when Android ended Coffret with the vault open
+        opened.deleteRecursively()
         settings = Settings(app.getSharedPreferences("settings", Context.MODE_PRIVATE))
         account = try {
             store.read(ACCOUNT)
@@ -187,6 +194,7 @@ object Hub {
         key = null
         server = null
         Icons.clear()
+        opened.deleteRecursively()
         closed()
         EscaleProvider.changed(app)
     }
@@ -224,9 +232,17 @@ object Hub {
         if (state.value.phase == Phase.Open && SystemClock.elapsedRealtime() - lastUse > settings.lockMinutes.coerceAtLeast(1) * 60_000L) lock()
     }
 
+    /** Coffret itself opened another app's window, to choose or show a file: that is not leaving. */
+    fun elsewhere() {
+        away = true
+    }
+
+    private var away = false
+
     /** Coffret's window went away. */
     fun left() {
-        if (settings.lockMinutes == 0) lock()
+        if (settings.lockMinutes == 0 && !away) lock()
+        away = false
     }
 
     // ---- The fingerprint ----
@@ -300,10 +316,10 @@ object Hub {
         pull()
     }
 
-    suspend fun save(draft: Draft, item: Item?): String {
+    suspend fun save(draft: Draft, item: Item?, passkey: Passkey? = null): String {
         var id = item?.id
         change { s, v ->
-            val body = v.encode(draft, item)
+            val body = v.encode(draft, item, passkey)
             if (item == null) id = s.create(body).getString("id") else s.change(item.id, body)
         }
         return id!!
@@ -315,6 +331,60 @@ object Hub {
     suspend fun delete(item: Item) = change { s, _ -> s.delete(item.id) }
     suspend fun saveFolder(id: String?, name: String) = change { s, v -> v.folderName(name).let { if (id == null) s.addFolder(it) else s.renameFolder(id, it) } }
     suspend fun deleteFolder(id: String) = change { s, _ -> s.deleteFolder(id) }
+
+    // ---- Attachments ----
+
+    /** Decrypted, for another app to show. Gone when the vault locks. */
+    suspend fun openAttachment(item: Item, attachment: Attachment): File {
+        val file = File(opened, "${attachment.id}/${attachment.name.replace(Regex("[/\\x00-\\x1f]"), "_").trimStart('.').takeLast(100).ifEmpty { "file" }}")
+        file.parentFile!!.mkdirs()
+        fetch(item, attachment) { sealed, key -> file.outputStream().use { Crypto.decryptFile(sealed, it, key) } }
+        // Locked while it came down
+        if (state.value.phase != Phase.Open) opened.deleteRecursively()
+        return file
+    }
+
+    suspend fun saveAttachment(item: Item, attachment: Attachment, to: Uri) =
+        fetch(item, attachment) { sealed, key -> (app.contentResolver.openOutputStream(to, "wt") ?: throw IOException()).use { Crypto.decryptFile(sealed, it, key) } }
+
+    private suspend fun fetch(item: Item, attachment: Attachment, use: (File, SymKey) -> Unit) {
+        val connection = server ?: throw LoggedOutException()
+        val vault = state.value.vault ?: throw LoggedOutException()
+        touch()
+        net {
+            sealed { file ->
+                connection.attachment(item.id, attachment.id, file)
+                use(file, vault.attachmentKey(item, attachment))
+            }
+        }
+    }
+
+    suspend fun attach(item: Item, from: Uri) = change { s, v ->
+        sealed { file ->
+            // The size is told to the server first and has to be right, so the file is read to its end before
+            val size = (app.contentResolver.openInputStream(from) ?: throw IOException()).use { it.copyTo(OutputStream.nullOutputStream()) }
+            val new = v.attach(v[item.id] ?: throw CryptoException("The item is gone"), describe(app, from), size)
+            app.contentResolver.openInputStream(from)!!.use { Crypto.encryptFile(it, file, new.key) }
+            if (file.length() != Crypto.sealedSize(size)) throw IOException()
+            s.attach(item.id, new, file)
+        }
+    }
+
+    suspend fun deleteAttachment(item: Item, attachment: Attachment) = change { s, _ -> s.deleteAttachment(item.id, attachment.id) }
+
+    /** A scratch file that only ever holds what is encrypted. */
+    private fun sealed(use: (File) -> Unit) {
+        val file = File.createTempFile("sealed", null, app.cacheDir)
+        try {
+            use(file)
+        } finally {
+            file.delete()
+        }
+    }
+
+    private val opened get() = File(app.cacheDir, "open")
+
+    suspend fun assetLinks(host: String): String? = server?.let { s -> net { s.assetLinks(host) } }
 
     suspend fun icon(host: String): ByteArray? = server?.let { s ->
         try {

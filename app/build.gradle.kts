@@ -16,8 +16,8 @@ android {
         applicationId = "local.coffret.android"
         minSdk = 34
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
     }
     signingConfigs {
         if (releaseKey.exists() && releasePassword.exists()) {
@@ -56,6 +56,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.autofill:autofill:1.3.0")
+    implementation("androidx.credentials:credentials:1.6.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation(kotlin("test-junit"))
     testImplementation("org.json:json:20261213")

@@ -4,11 +4,13 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
+import java.util.UUID
 
 /** The server answered with an error. [message] is its own. */
 class ServerException(val status: Int, message: String) : Exception(message)
@@ -83,9 +85,65 @@ class Server(address: String, private val device: String, private val deviceName
     fun trash(id: String) = call("PUT", "/api/ciphers/$id/delete")
     fun restore(id: String) = call("PUT", "/api/ciphers/$id/restore")
     fun delete(id: String) = call("DELETE", "/api/ciphers/$id")
+    fun deleteAttachment(id: String, attachment: String) = call("DELETE", "/api/ciphers/$id/attachment/$attachment")
+
+    /** Fetches an attachment, still encrypted, into [to]. */
+    fun attachment(id: String, attachment: String, to: File) {
+        val url = call("GET", "/api/ciphers/$id/attachment/$attachment").getString("url")
+        // The address holds its own pass, so the login token is not sent along
+        if (!url.startsWith("https://") && !url.startsWith("$address/")) throw IOException("The server gives an unsafe address for the file")
+        val c = open("GET", url, null)
+        try {
+            if (c.responseCode !in 200..299) throw ServerException(c.responseCode, "The server answered with error ${c.responseCode}")
+            c.inputStream.use { from -> to.outputStream().use { from.copyTo(it) } }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Sends [file], which is already encrypted. */
+    fun attach(id: String, new: NewAttachment, file: File) {
+        val slot = call("POST", "/api/ciphers/$id/attachment/v2", new.request)
+        val attachment = slot.getString("attachmentId")
+        try {
+            if (slot.optInt("fileUploadType") != 0) throw IOException("The server wants the file sent to another place, which Coffret cannot do")
+            val mark = "coffret-" + UUID.randomUUID()
+            val head = "--$mark\r\nContent-Disposition: form-data; name=\"data\"; filename=\"${new.fileName}\"\r\nContent-Type: application/octet-stream\r\n\r\n".toByteArray()
+            val tail = "\r\n--$mark--\r\n".toByteArray()
+            val c = open("POST", "$address/api/ciphers/$id/attachment/$attachment", access)
+            try {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$mark")
+                c.setFixedLengthStreamingMode(head.size + file.length() + tail.size)
+                c.outputStream.use { out ->
+                    out.write(head)
+                    file.inputStream().use { it.copyTo(out) }
+                    out.write(tail)
+                }
+                if (c.responseCode !in 200..299) throw failure(c.responseCode, c.errorStream?.use { it.read(1 shl 20) }?.decodeToString().orEmpty())
+            } finally {
+                c.disconnect()
+            }
+        } catch (e: Exception) {
+            // Else the item would show a file that is not there
+            runCatching { deleteAttachment(id, attachment) }
+            throw e
+        }
+    }
+
     fun addFolder(name: String) = call("POST", "/api/folders", JSONObject().put("name", name))
     fun renameFolder(id: String, name: String) = call("PUT", "/api/folders/$id", JSONObject().put("name", name))
     fun deleteFolder(id: String) = call("DELETE", "/api/folders/$id")
+
+    /** The apps that a website says are its own, straight from the site. Null when it does not say. */
+    fun assetLinks(host: String): String? {
+        val c = open("GET", "https://$host/.well-known/assetlinks.json", null)
+        return try {
+            if (c.responseCode == 200) c.inputStream.use { it.read(4 shl 20) }.decodeToString() else null
+        } finally {
+            c.disconnect()
+        }
+    }
 
     /** A website's icon from the server's icon service, or null. */
     fun icon(host: String): ByteArray? = try {
@@ -116,18 +174,8 @@ class Server(address: String, private val device: String, private val deviceName
     }
 
     private fun request(method: String, path: String, body: ByteArray?, type: String?, token: String?, limit: Int = 64 shl 20): ByteArray {
-        val c = URI(address + path).toURL().openConnection() as HttpURLConnection
+        val c = open(method, address + path, token)
         try {
-            c.requestMethod = method
-            c.connectTimeout = 15_000
-            c.readTimeout = 60_000
-            c.instanceFollowRedirects = false // a password never follows to another address
-            c.useCaches = false
-            c.setRequestProperty("Accept", "application/json")
-            c.setRequestProperty("Device-Type", ANDROID)
-            c.setRequestProperty("Bitwarden-Client-Name", "mobile")
-            c.setRequestProperty("Bitwarden-Client-Version", API_VERSION)
-            token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
             if (body != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", type)
@@ -140,6 +188,21 @@ class Server(address: String, private val device: String, private val deviceName
         } finally {
             c.disconnect()
         }
+    }
+
+    private fun open(method: String, url: String, token: String?) = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+        requestMethod = method
+        connectTimeout = 15_000
+        readTimeout = 60_000
+        instanceFollowRedirects = false // a password never follows to another address
+        useCaches = false
+        setRequestProperty("Accept", "application/json")
+        if (url.startsWith("$address/")) {
+            setRequestProperty("Device-Type", ANDROID)
+            setRequestProperty("Bitwarden-Client-Name", "mobile")
+            setRequestProperty("Bitwarden-Client-Version", API_VERSION)
+        }
+        token?.let { setRequestProperty("Authorization", "Bearer $it") }
     }
 
     private fun InputStream.read(limit: Int): ByteArray {

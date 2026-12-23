@@ -2,7 +2,9 @@ package local.coffret.android
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
+import android.credentials.CredentialManager
 import android.net.Uri
 import android.provider.Settings
 import android.text.format.DateUtils
@@ -53,6 +55,7 @@ fun SettingsScreen(state: State) {
     val settings = Hub.settings
     val autofill = remember { activity.getSystemService(AutofillManager::class.java) }
     var fills by remember { mutableStateOf(false) }
+    var passkeys by remember { mutableStateOf(false) }
     var minutes by remember { mutableStateOf(settings.lockMinutes) }
     var choosing by remember { mutableStateOf(false) }
     var copyCode by remember { mutableStateOf(settings.copyCode) }
@@ -61,6 +64,7 @@ fun SettingsScreen(state: State) {
     var leaving by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         fills = autofill?.hasEnabledAutofillServices() == true
+        passkeys = activity.getSystemService(CredentialManager::class.java)?.isEnabledCredentialProviderService(ComponentName(activity, PasskeyService::class.java)) == true
         onPauseOrDispose {}
     }
 
@@ -84,7 +88,7 @@ fun SettingsScreen(state: State) {
             }
         }
         Section("Filling in other apps") {
-            SwitchLine("Autofill", "Offer logins in apps and websites", fills, R.drawable.sym_password) { on ->
+            SwitchLine("Autofill", "Offer logins and cards in apps and websites", fills, R.drawable.sym_password) { on ->
                 if (on) try {
                     activity.startActivity(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:${activity.packageName}")))
                 } catch (_: ActivityNotFoundException) {
@@ -92,6 +96,13 @@ fun SettingsScreen(state: State) {
                 } else {
                     autofill?.disableAutofillServices()
                     fills = false
+                }
+            }
+            SwitchLine("Passkeys", "Use and make them in apps and websites", passkeys, R.drawable.sym_passkey) {
+                try {
+                    activity.startActivity(Intent(Settings.ACTION_CREDENTIAL_PROVIDER, Uri.parse("package:${activity.packageName}")))
+                } catch (_: ActivityNotFoundException) {
+                    nav.say("Choose Coffret in Android's settings, under Passwords")
                 }
             }
             SwitchLine("Copy the one-time code", "After a login that has one is filled", copyCode, R.drawable.sym_content_copy) { copyCode = it; settings.copyCode = it }

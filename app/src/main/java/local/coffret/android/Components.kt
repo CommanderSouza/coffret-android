@@ -54,10 +54,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import local.coffret.core.Item
 import local.coffret.core.Kind
 import local.escale.theme.rounded
 import javax.crypto.Cipher
+import kotlin.coroutines.resume
 
 fun Color.argb() = toArgb()
 
@@ -213,6 +215,23 @@ fun Asked(item: Item, secret: Boolean, onCancel: () -> Unit, onRight: () -> Unit
 object Fingerprint {
     fun available(activity: Activity) =
         activity.getSystemService(BiometricManager::class.java).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+
+    /** Asks whoever holds the phone for its fingerprint or PIN. Null when it has neither. */
+    suspend fun confirm(activity: Activity, title: String): Boolean? {
+        val means = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (activity.getSystemService(BiometricManager::class.java).canAuthenticate(means) != BiometricManager.BIOMETRIC_SUCCESS) return null
+        return suspendCancellableCoroutine { waiting ->
+            val stop = CancellationSignal()
+            waiting.invokeOnCancellation { stop.cancel() }
+            BiometricPrompt.Builder(activity).setTitle(title).setConfirmationRequired(false).setAllowedAuthenticators(means).build()
+                .authenticate(stop, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = waiting.resume(true)
+                    override fun onAuthenticationError(code: Int, message: CharSequence) {
+                        if (waiting.isActive) waiting.resume(false)
+                    }
+                })
+        }
+    }
 
     /** Asks for the fingerprint (or face), which then allows one use of [cipher]. */
     fun ask(activity: Activity, title: String, cipher: Cipher, onOpen: (Cipher) -> Unit) {

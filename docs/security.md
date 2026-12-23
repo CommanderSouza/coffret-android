@@ -44,9 +44,6 @@ What it protects, how, and what it cannot. The code is small enough to check: `c
   names while the vault is open, but never a secret. To copy one it sends the item's id, and Coffret puts
   the value on the clipboard. When the vault has to be opened first, Coffret hands Escale a one-time way to
   its page for that; no other app can open that page and so take passwords by the clipboard.
-- **Keyboard:** only Keyboard's signing certificate may ask, and all it gets is a one-time way to open Coffret's page
-  of logins. What is picked there goes to the clipboard, which the keyboard in use can always read, and which
-  Keyboard leaves out of its history because it is marked sensitive.
 - The phone's autofill service is kept out of Coffret's own pages, so it cannot learn the master password.
 
 ## Changing items

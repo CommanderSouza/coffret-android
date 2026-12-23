@@ -26,8 +26,6 @@ apps. *Coffret* is French for a small chest for valuables, which is what the ico
   else from the phone.
 - **In Escale's search**: a tap on an item copies its password, and a button its user name or one-time code.
   Coffret does the copying, so the launcher never sees a secret.
-- **On the keyboard**: the Coffret key of [Keyboard](https://github.com/CommanderSouza/keyboard-android) opens the
-  logins of the app you type in. The one you tap waits on the clipboard, and the keyboard offers it masked.
 
 Left out: sending, organizations' own management, filling identities, attachments on a server that keeps them in
 Azure, and second steps other than an authenticator app, email or a YubiKey's code. Accounts with Bitwarden's newer "V2" encryption cannot be opened yet.

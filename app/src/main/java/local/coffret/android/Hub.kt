@@ -203,6 +203,7 @@ object Hub {
     fun logout() {
         account = null
         for (name in listOf(ACCOUNT, VAULT, NAMES)) store.delete(name)
+        iconDir.deleteRecursively()
         Store.Fingerprint.forget()
         lock()
     }
@@ -385,6 +386,12 @@ object Hub {
     private val opened get() = File(app.cacheDir, "open")
 
     suspend fun assetLinks(host: String): String? = server?.let { s -> net { s.assetLinks(host) } }
+
+    /** Websites' icons, kept sealed with the vault's key: see [Icons]. */
+    val iconDir get() = File(app.noBackupFilesDir, "icons")
+
+    /** The vault's key while it is open, for [Icons]. */
+    fun iconKey(): SymKey? = key
 
     suspend fun icon(host: String): ByteArray? = server?.let { s ->
         try {

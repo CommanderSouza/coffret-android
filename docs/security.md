@@ -40,6 +40,9 @@ What it protects, how, and what it cannot. The code is small enough to check: `c
 - **Attachments** come down encrypted and are checked whole before a byte is decrypted. An opened one is
   decrypted into Coffret's own cache, lent read-only to the app that shows it, and deleted when the vault
   locks. One saved to the phone is an ordinary file.
+- **Site icons** come from the vault server's icon service and are kept on the phone, sealed with the vault's
+  key under names made from the site with that key, so a locked vault does not show which sites it holds.
+  They are fetched again after 30 days and deleted at log out.
 - **Escale:** only Escale's signing certificate may ask. Its search gets names, hosts and kinds, and user
   names while the vault is open, but never a secret. To copy one it sends the item's id, and Coffret puts
   the value on the clipboard. When the vault has to be opened first, Coffret hands Escale a one-time way to

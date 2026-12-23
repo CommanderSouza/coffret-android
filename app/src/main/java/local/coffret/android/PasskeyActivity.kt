@@ -165,7 +165,7 @@ class PasskeyActivity : ComponentActivity() {
             done(out)
         }
 
-        Scaffold(topBar = { TopAppBar({ Text("New passkey", maxLines = 1) }, navigationIcon = { SymButton(R.drawable.sym_close, "Close", onClick = ::finish) }) }) { padding ->
+        Scaffold(containerColor = ScreenColor, topBar = { TopAppBar({ Text("New passkey", maxLines = 1) }, colors = barColors(), navigationIcon = { SymButton(R.drawable.sym_close, "Close", onClick = ::finish) }) }) { padding ->
             Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
                 Text("For ${asked.userName.ifEmpty { asked.displayName }} at ${asked.rpId}", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (busy) CircularProgressIndicator(Modifier.padding(24.dp)) else {

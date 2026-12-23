@@ -1,5 +1,9 @@
 package local.coffret.android
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import android.app.Activity
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
@@ -73,9 +77,28 @@ fun SymButton(@DrawableRes id: Int, description: String, enabled: Boolean = true
 
 /** A titled group of rows on a rounded surface. */
 @Composable
-fun Section(title: String? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-    if (title != null) Text(title, Modifier.padding(start = 8.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-    Surface(shape = rounded(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) { Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), content = content) }
+fun Section(title: String? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+    // Escale's preference group: a secondary title, the rows on surfaceBright with `medium` corners.
+    if (title != null) Text(title, Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceBright) { Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), content = content) }
+}
+
+/** Escale's screens: surfaceContainer, with a top bar of the same colour that darkens when scrolled. */
+val ScreenColor: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainer
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun barColors() = TopAppBarDefaults.topAppBarColors(containerColor = ScreenColor, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+
+/** The shape of row [index] of [count] in a list drawn as one Escale group. */
+@Composable
+fun groupShape(index: Int, count: Int): Shape {
+    val outer = MaterialTheme.shapes.medium
+    val inner = MaterialTheme.shapes.extraSmall
+    return RoundedCornerShape(
+        topStart = if (index == 0) outer.topStart else inner.topStart, topEnd = if (index == 0) outer.topEnd else inner.topEnd,
+        bottomStart = if (index == count - 1) outer.bottomStart else inner.bottomStart, bottomEnd = if (index == count - 1) outer.bottomEnd else inner.bottomEnd,
+    )
 }
 
 /** A line in a [Section]: an icon, a title with a detail under it, and controls at the end. */
@@ -112,7 +135,7 @@ fun ItemIcon(item: Item) {
     val host = item.host?.takeIf { Hub.settings.icons }
     var image by remember(host) { mutableStateOf(host?.let(Icons::cached)) }
     if (host != null && image == null) LaunchedEffect(host) { image = Icons.load(host) }
-    Box(Modifier.size(40.dp).clip(rounded(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.Center) {
+    Box(Modifier.size(40.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.Center) {
         image?.let { Image(it, null, Modifier.size(24.dp)) } ?: Sym(item.kind.icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }
@@ -147,7 +170,7 @@ fun Entry(
     var shown by remember { mutableStateOf(false) }
     OutlinedTextField(
         value, { if (enabled) onChange(it) }, modifier.fillMaxWidth(), label = { Text(label) }, isError = error != null, supportingText = error?.let { { Text(it) } },
-        singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 12, shape = rounded(12.dp),
+        singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 12,
         textStyle = if (secret) LocalMono else MaterialTheme.typography.bodyLarge,
         visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard, imeAction = if (lines == 1) action else ImeAction.Default, autoCorrectEnabled = !secret && keyboard == KeyboardType.Text),

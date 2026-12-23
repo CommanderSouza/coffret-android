@@ -43,7 +43,8 @@ import local.coffret.core.Vault
 private fun Page(title: String, actions: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     val nav = LocalNav.current
     Scaffold(
-        topBar = { TopAppBar({ Text(title) }, navigationIcon = { SymButton(R.drawable.sym_arrow_back, "Back") { nav.back() } }, actions = { actions() }) },
+        containerColor = ScreenColor,
+        topBar = { TopAppBar({ Text(title) }, colors = barColors(), navigationIcon = { SymButton(R.drawable.sym_arrow_back, "Back") { nav.back() } }, actions = { actions() }) },
         snackbarHost = { SnackbarHost(nav.snack) },
     ) { padding -> Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) { content() } }
 }

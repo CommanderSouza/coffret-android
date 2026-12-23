@@ -118,7 +118,7 @@ private fun Pick(vault: Vault, form: Form, matches: List<Item>, onFill: (Form, I
     val activity = androidx.activity.compose.LocalActivity.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Scaffold(topBar = { TopAppBar({ Text("Fill in $place", maxLines = 1) }, navigationIcon = { SymButton(R.drawable.sym_close, "Close") { activity?.finish() } }) }) { padding ->
+    Scaffold(containerColor = ScreenColor, topBar = { TopAppBar({ Text("Fill in $place", maxLines = 1) }, colors = barColors(), navigationIcon = { SymButton(R.drawable.sym_close, "Close") { activity?.finish() } }) }) { padding ->
         Column(Modifier.padding(padding)) {
             Entry(query, { query = it }, "Search", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus))
             if (shown.isEmpty()) Text(if (query.isBlank() && form.pays) "The vault has no cards" else if (query.isBlank()) "No login is saved for this place. Search for one, and check that you trust the place before you fill it." else "Nothing found", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

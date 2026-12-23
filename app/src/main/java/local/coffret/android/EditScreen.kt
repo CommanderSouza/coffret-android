@@ -76,9 +76,11 @@ fun EditScreen(vault: Vault, screen: Screen.Edit) {
     BackHandler { leave() }
 
     Scaffold(
+        containerColor = ScreenColor,
         topBar = {
             TopAppBar(
-                { Text(if (item == null) "New ${draft.kind.label.replaceFirstChar { if (draft.kind == Kind.SshKey) it else it.lowercaseChar() }}" else "Edit") },
+                colors = barColors(),
+                title = { Text(if (item == null) "New ${draft.kind.label.replaceFirstChar { if (draft.kind == Kind.SshKey) it else it.lowercaseChar() }}" else "Edit") },
                 navigationIcon = { SymButton(R.drawable.sym_close, "Cancel") { leave() } },
                 actions = {
                     if (saving) CircularProgressIndicator(Modifier.padding(end = 20.dp).size(24.dp), strokeWidth = 2.dp)

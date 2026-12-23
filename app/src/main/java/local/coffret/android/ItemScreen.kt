@@ -62,9 +62,10 @@ fun ItemScreen(vault: Vault, id: String) {
     }
 
     Scaffold(
+        containerColor = ScreenColor,
         topBar = {
             TopAppBar(
-                { Text(item.name ?: "Cannot be read", maxLines = 1) },
+                { Text(item.name ?: "Cannot be read", maxLines = 1) }, colors = barColors(),
                 navigationIcon = { SymButton(R.drawable.sym_arrow_back, "Back") { nav.back() } },
                 actions = {
                     if (item.deleted) {

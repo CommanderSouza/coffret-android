@@ -2,58 +2,57 @@ package local.coffret.android
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DrawerValue
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import local.coffret.core.Draft
 import local.coffret.core.Item
 import local.coffret.core.Kind
 import local.coffret.core.Vault
-import local.escale.theme.rounded
 
 sealed interface Filter {
     data object All : Filter
@@ -81,8 +80,6 @@ sealed interface Filter {
 fun ListScreen(state: State, vault: Vault, filter: MutableState<Filter>, query: MutableState<String>) {
     val nav = LocalNav.current
     val context = LocalContext.current
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var generating by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<Item?>(null) }
@@ -91,9 +88,8 @@ fun ListScreen(state: State, vault: Vault, filter: MutableState<Filter>, query: 
         vault.items.filter { filter.value.keeps(it) && it.has(words) }
     }
     LaunchedEffect(filter.value, query.value) { list.scrollToItem(0) }
-    BackHandler(nav.stack.isEmpty() && (drawer.isOpen || query.value.isNotEmpty() || filter.value != Filter.All)) {
+    BackHandler(nav.stack.isEmpty() && (query.value.isNotEmpty() || filter.value != Filter.All)) {
         when {
-            drawer.isOpen -> scope.launch { drawer.close() }
             query.value.isNotEmpty() -> query.value = ""
             else -> filter.value = Filter.All
         }
@@ -101,41 +97,42 @@ fun ListScreen(state: State, vault: Vault, filter: MutableState<Filter>, query: 
 
     fun copyPassword(item: Item) = nav.run("Password copied for 30 seconds") { Clip.copy(context, vault.password(item).orEmpty()) }
 
-    ModalNavigationDrawer(
-        drawerState = drawer, gesturesEnabled = nav.stack.isEmpty(),
-        drawerContent = {
-            Drawer(vault, filter.value) { action ->
-                scope.launch { drawer.close() }
+    Scaffold(
+        containerColor = ScreenColor,
+        topBar = {
+            SearchBar(query.value, { query.value = it }, vault, filter.value, { filter.value = it }) { action ->
                 when (action) {
-                    is Filter -> filter.value = action
                     Generate -> generating = true
                     is Screen -> nav.go(action)
                 }
             }
         },
-    ) {
-        Scaffold(
-            topBar = {
-                SearchBar(query.value, { query.value = it }, titleOf(filter.value, vault), onMenu = { scope.launch { drawer.open() } })
-            },
-            floatingActionButton = { if (filter.value != Filter.Trash) AddButton(filter.value) },
-            snackbarHost = { SnackbarHost(nav.snack) },
-        ) { padding ->
-            PullToRefreshBox(state.syncing, Hub::sync, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
-                LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = padding.calculateBottomPadding() + 88.dp)) {
-                    if (state.loggedOut) item { Notice(R.drawable.sym_sync_problem, "The server ended the session. Tap to log in again.") { nav.go(Screen.Login) } }
-                    else if (state.problem != null) item { Notice(R.drawable.sym_sync_problem, "Not synced: ${state.problem}", Hub::sync) }
-                    items(shown, { it.id }) { item ->
+        floatingActionButton = { if (filter.value != Filter.Trash) AddButton(filter.value) },
+        snackbarHost = { SnackbarHost(nav.snack) },
+    ) { padding ->
+        PullToRefreshBox(state.syncing, Hub::sync, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
+            LazyColumn(
+                Modifier.fillMaxSize(), list, PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = padding.calculateBottomPadding() + 88.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (state.loggedOut) item { Notice(R.drawable.sym_sync_problem, "The server ended the session. Tap to log in again.") { nav.go(Screen.Login) } }
+                else if (state.problem != null) item { Notice(R.drawable.sym_sync_problem, "Not synced: ${state.problem}", Hub::sync) }
+                itemsIndexed(shown, { _, it -> it.id }) { i, item ->
+                    // One Escale group: rows on surfaceBright, the group's ends rounded.
+                    Box(Modifier.clip(groupShape(i, shown.size)).background(MaterialTheme.colorScheme.surfaceBright)) {
                         ItemRow(item, { nav.go(Screen.Show(item.id)) }) {
                             if (item.kind == Kind.Login && item.seesSecrets && !item.deleted) SymButton(R.drawable.sym_key, "Copy the password of ${item.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) {
                                 if (item.guarded) asking = item else copyPassword(item)
                             }
                         }
                     }
-                    if (shown.isEmpty()) item {
+                }
+                if (shown.isEmpty()) item {
+                    Column(Modifier.fillMaxWidth().padding(top = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Sym(if (query.value.isNotBlank()) R.drawable.sym_search else filterIcon(filter.value), null, Modifier.size(64.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             if (query.value.isNotBlank()) "Nothing found" else if (filter.value == Filter.Trash) "The trash is empty" else "Nothing here yet",
-                            Modifier.fillMaxWidth().padding(48.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                            Modifier.padding(top = 24.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -146,20 +143,87 @@ fun ListScreen(state: State, vault: Vault, filter: MutableState<Filter>, query: 
     asking?.let { item -> AskPassword({ asking = null }) { copyPassword(item) } }
 }
 
+/**
+ * Escale's search field in the top bar. What it searches (all items, a kind, a folder, the trash)
+ * is a chip inside it; the rare actions are in its ⋮ menu. No drawer.
+ */
 @Composable
-private fun SearchBar(query: String, onQuery: (String) -> Unit, title: String, onMenu: () -> Unit) = Row(
-    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+private fun SearchBar(query: String, onQuery: (String) -> Unit, vault: Vault, filter: Filter, onFilter: (Filter) -> Unit, onAction: (Any) -> Unit) = Surface(
+    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp),
+    shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
-    TextField(
-        query, onQuery, Modifier.weight(1f), singleLine = true, shape = rounded(28.dp),
-        placeholder = { Text(if (title == ALL) "Search" else "Search in $title", maxLines = 1) },
-        leadingIcon = { SymButton(R.drawable.sym_menu, "Menu", onClick = onMenu) },
-        trailingIcon = { if (query.isEmpty()) SymButton(R.drawable.sym_lock, "Lock", onClick = Hub::lock) else SymButton(R.drawable.sym_close, "Clear") { onQuery("") } },
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-        ),
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Sym(R.drawable.sym_search, null, Modifier.padding(start = 16.dp, end = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            val style = MaterialTheme.typography.bodyLarge
+            val title = titleOf(filter, vault)
+            if (query.isEmpty()) Text(if (title == ALL) "Search" else "Search in $title", style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                query, onQuery, Modifier.fillMaxWidth(), singleLine = true, textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            )
+        }
+        if (query.isNotEmpty()) SymButton(R.drawable.sym_close, "Clear") { onQuery("") }
+        FilterChooser(vault, filter, onFilter)
+        Overflow(onAction)
+    }
+}
+
+/** The chip inside the search field: what the list shows, with the count of each choice. */
+@Composable
+private fun FilterChooser(vault: Vault, current: Filter, onPick: (Filter) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Surface({ open = true }, Modifier.height(36.dp), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Sym(filterIcon(current), null, Modifier.size(18.dp))
+                if (current != Filter.All) Text(titleOf(current, vault), Modifier.padding(start = 6.dp).widthIn(max = 96.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Sym(R.drawable.sym_expand_more, "Show", Modifier.size(18.dp))
+            }
+        }
+        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
+            @Composable
+            fun entry(filter: Filter) = DropdownMenuItem(
+                { Text(titleOf(filter, vault), maxLines = 1, fontWeight = if (filter == current) FontWeight.SemiBold else null) },
+                { open = false; onPick(filter) },
+                leadingIcon = { Sym(filterIcon(filter), null, tint = if (filter == current) MaterialTheme.colorScheme.primary else LocalContentColor.current) },
+                trailingIcon = { Text(vault.items.count(filter::keeps).toString(), style = MaterialTheme.typography.labelLarge) },
+            )
+            entry(Filter.All)
+            entry(Filter.Favorites)
+            for (kind in Kind.entries) if (vault.items.any { it.kind == kind }) entry(Filter.Of(kind))
+            HorizontalDivider()
+            for (folder in vault.folders) entry(Filter.In(folder.id))
+            if (vault.folders.isNotEmpty()) entry(Filter.In(null))
+            if (vault.items.any(Filter.Archive::keeps)) entry(Filter.Archive)
+            entry(Filter.Trash)
+        }
+    }
+}
+
+private fun filterIcon(filter: Filter) = when (filter) {
+    Filter.All -> R.drawable.sym_inventory_2
+    Filter.Favorites -> R.drawable.sym_star
+    is Filter.Of -> filter.kind.icon
+    is Filter.In -> if (filter.id == null) R.drawable.sym_folder_off else R.drawable.sym_folder
+    Filter.Archive -> R.drawable.sym_archive
+    Filter.Trash -> R.drawable.sym_delete
+}
+
+/** Lock, then the ⋮ menu: the generator, folders and settings. */
+@Composable
+private fun Overflow(onAction: (Any) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    SymButton(R.drawable.sym_lock, "Lock", onClick = Hub::lock)
+    Box(Modifier.padding(end = 4.dp)) {
+        SymButton(R.drawable.sym_more_vert, "More") { open = true }
+        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
+            DropdownMenuItem({ Text("Generator") }, { open = false; onAction(Generate) }, leadingIcon = { Sym(R.drawable.sym_casino) })
+            DropdownMenuItem({ Text("Edit folders") }, { open = false; onAction(Screen.Folders) }, leadingIcon = { Sym(R.drawable.sym_create_new_folder) })
+            DropdownMenuItem({ Text("Settings") }, { open = false; onAction(Screen.Settings) }, leadingIcon = { Sym(R.drawable.sym_settings) })
+        }
+    }
 }
 
 private const val ALL = "All items"
@@ -174,32 +238,6 @@ private fun titleOf(filter: Filter, vault: Vault) = when (filter) {
 }
 
 private object Generate
-
-@Composable
-private fun Drawer(vault: Vault, current: Filter, onPick: (Any) -> Unit) = ModalDrawerSheet {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        @Composable
-        fun entry(filter: Filter, @DrawableRes icon: Int) = NavigationDrawerItem(
-            { Text(titleOf(filter, vault), maxLines = 1) }, filter == current, { onPick(filter) }, icon = { Sym(icon) },
-            badge = { Text(vault.items.count(filter::keeps).toString()) },
-        )
-
-        @Composable
-        fun line() = HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        entry(Filter.All, R.drawable.sym_inventory_2)
-        entry(Filter.Favorites, R.drawable.sym_star)
-        for (kind in Kind.entries) if (vault.items.any { it.kind == kind }) entry(Filter.Of(kind), kind.icon)
-        line()
-        for (folder in vault.folders) entry(Filter.In(folder.id), R.drawable.sym_folder)
-        if (vault.folders.isNotEmpty()) entry(Filter.In(null), R.drawable.sym_folder_off)
-        if (vault.items.any(Filter.Archive::keeps)) entry(Filter.Archive, R.drawable.sym_archive)
-        entry(Filter.Trash, R.drawable.sym_delete)
-        line()
-        NavigationDrawerItem({ Text("Generator") }, false, { onPick(Generate) }, icon = { Sym(R.drawable.sym_casino) })
-        NavigationDrawerItem({ Text("Edit folders") }, false, { onPick(Screen.Folders) }, icon = { Sym(R.drawable.sym_create_new_folder) })
-        NavigationDrawerItem({ Text("Settings") }, false, { onPick(Screen.Settings) }, icon = { Sym(R.drawable.sym_settings) })
-    }
-}
 
 @Composable
 private fun AddButton(filter: Filter) {
@@ -218,7 +256,7 @@ private fun AddButton(filter: Filter) {
 
 @Composable
 private fun Notice(@DrawableRes icon: Int, text: String, onClick: () -> Unit) = Surface(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clickable(onClick = onClick), rounded(16.dp), MaterialTheme.colorScheme.errorContainer,
+    Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onClick), MaterialTheme.shapes.medium, MaterialTheme.colorScheme.errorContainer,
 ) {
     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Sym(icon)

@@ -144,16 +144,17 @@ fun ListScreen(state: State, vault: Vault, filter: MutableState<Filter>, query: 
 }
 
 /**
- * Escale's search field in the top bar. What it searches (all items, a kind, a folder, the trash)
- * is a chip inside it; the rare actions are in its ⋮ menu. No drawer.
+ * Escale's search field in the top bar, with the height and spacing of Carnet's note filter. What it
+ * searches (all items, a kind, a folder, the trash) is a chip inside it; the rare actions are in its
+ * ⋮ menu. No drawer.
  */
 @Composable
 private fun SearchBar(query: String, onQuery: (String) -> Unit, vault: Vault, filter: Filter, onFilter: (Filter) -> Unit, onAction: (Any) -> Unit) = Surface(
-    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp),
+    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).height(48.dp),
     shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Sym(R.drawable.sym_search, null, Modifier.padding(start = 16.dp, end = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        Sym(R.drawable.sym_search, null, Modifier.padding(horizontal = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             val style = MaterialTheme.typography.bodyLarge
             val title = titleOf(filter, vault)

@@ -4,6 +4,7 @@ Coffret for Android is the phone side of [Coffret](https://github.com/CommanderS
 manager for a [Vaultwarden](https://github.com/dani-garcia/vaultwarden) or self-hosted Bitwarden vault. It
 speaks to the server itself, works on a kept copy when there is no connection, and fills logins in other
 apps. *Coffret* is French for a small chest for valuables, which is what the icon shows.
+Under its icon it is called Vault (Cofre in Portuguese).
 
 <img src="docs/screenshot.png" alt="Coffret for Android: the list, an item and the settings" width="720">
 

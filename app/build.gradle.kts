@@ -17,8 +17,8 @@ android {
         applicationId = "local.coffret.android"
         minSdk = 34
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.0"
+        versionCode = 6
+        versionName = "0.3.1"
     }
     signingConfigs {
         if (releaseKey.exists() && releasePassword.exists()) {
